@@ -1,6 +1,9 @@
 # Dependencies
 backend/venv/
 frontend/node_modules/
+web/node_modules/
+web/dist/
+backend/static/
 
 # Environment
 backend/.env

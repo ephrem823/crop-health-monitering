@@ -1,0 +1,12 @@
+# Exclude heavy backend, virtual environments, models, and research artifacts from Vercel uploads
+backend/
+.venv/
+ml_research/
+web/node_modules/
+web/dist/
+node_modules/
+*.h5
+*.keras
+*.db
+*.log
+.DS_Store

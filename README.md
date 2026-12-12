@@ -20,22 +20,25 @@ crop-health-monitering/
 │   │   └── crop_health_model_fixed.h5
 │   ├── .env                  # API keys (not committed)
 │   └── requirements.txt
-├── mobile/                   # React Native (Expo) mobile app
-│   ├── app/
-│   │   ├── _layout.tsx
-│   │   └── (tabs)/
-│   │       ├── index.tsx     # Home screen
-│   │       ├── diagnosis.tsx # Camera + disease analysis
-│   │       ├── history.tsx   # Diagnosis history
-│   │       └── about.tsx     # About & team
-│   ├── components/
-│   │   └── ResultsDisplay.tsx
-│   ├── services/api.ts       # Backend API calls
-│   ├── types/diagnosis.ts    # TypeScript interfaces
-│   └── constants/Colors.ts   # App theme
+├── web/                      # Responsive React + Vite web app (mobile & desktop)
+│   ├── index.html
+│   ├── vite.config.ts
+│   └── src/
+│       ├── App.tsx           # Client-side routing & API health polling
+│       ├── components/
+│       │   ├── Layout.tsx    # Responsive top navbar (desktop) + bottom tab bar (mobile)
+│       │   └── ResultsDisplay.tsx
+│       ├── pages/
+│       │   ├── HomePage.tsx
+│       │   ├── DiagnosisPage.tsx
+│       │   ├── HistoryPage.tsx
+│       │   └── AboutPage.tsx
+│       ├── services/api.ts   # Backend API calls
+│       ├── styles/global.css # Responsive mobile + desktop styles
+│       └── types/diagnosis.ts
 ├── ml_research/
 │   └── notebooks/            # Model training notebooks
-├── start.local.sh            # Quick start script
+├── start.sh                  # Quick start script (backend + web)
 └── README.md
 ```
 
@@ -45,7 +48,7 @@ crop-health-monitering/
 
 | Layer | Technology |
 |-------|-----------|
-| Mobile App | React Native, Expo SDK 54 |
+| Web App | React 19, TypeScript, Vite (Responsive Mobile & Desktop) |
 | Backend | FastAPI, Python 3.11 |
 | ML Model | TensorFlow 2.16, EfficientNet-B0 |
 | Explainability | Grad-CAM |
@@ -61,7 +64,7 @@ crop-health-monitering/
 
 - Python 3.11
 - Node.js 18+
-- Expo Go app on your phone
+- Modern browser on desktop or mobile
 
 ### 1. Backend
 
@@ -82,29 +85,38 @@ Start the backend:
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 2. Mobile App
+### 2. Web App (Mobile & Desktop)
 
 ```bash
-cd mobile
+cd web
 npm install
+npm run dev
 ```
 
-Find your machine's local IP:
+Open `http://localhost:5173` on desktop, or `http://<YOUR_LOCAL_IP>:5173` from your phone on the same Wi-Fi network.
+
+To serve the built web app directly from FastAPI on port `8000`:
+
 ```bash
-ifconfig | grep "inet " | grep -v 127.0.0.1
+cd web
+npm run build:static
 ```
 
-Update `mobile/services/api.ts`:
-```ts
-export const API_BASE = 'http://YOUR_IP:8000';
-```
+Or start both backend and web dev server together:
 
-Start the app:
 ```bash
-ulimit -n 65536 && npm start
+./start.sh
 ```
 
-Scan the QR code with **Expo Go** on your phone. Make sure your phone and Mac are on the same WiFi network.
+### 3. Deploy to Vercel (Without TensorFlow / `.h5` Model)
+
+The `api/` directory + [vercel.json](vercel.json) let you deploy the web app and leaf scanning directly to **Vercel** using **Gemini Vision** — no 149 MB `.h5` model or Python/TensorFlow server required:
+
+1. Push this repository to GitHub (or deploy directly with `vercel`).
+2. Import the project in **Vercel** (`.vercelignore` automatically excludes `backend/`, `.venv/`, and `*.h5`).
+3. Add the Environment Variable in Vercel Project Settings:
+   - `GEMINI_API_KEY` = your Google Gemini API key
+4. Deploy — Vercel builds `web/` into `web/dist` and serves `/api/predict`, `/api/health`, `/api/history`, and `/api/search` as lightweight Node.js serverless functions, while scan history persists in browser `localStorage`.
 
 ---
 
@@ -158,11 +170,3 @@ Scan the QR code with **Expo Go** on your phone. Make sure your phone and Mac ar
 | Murad Ali | ML Model & Training |
 | Ephrem Alemayehu | Frontend & Backend API Integration |
 | Minase Mamacha | Data Collection & Evaluation |
-
----
-
-*Built with ❤️ for Ethiopian farmers — ለኢትዮጵያ አርሶ አደሮች በፍቅር የተሰራ — Qonnaan bultootaa Itoophiyaaf jaalalaaan kan hojjetame*
-
----
-
-> Educational purposes only — Not licensed for commercial use.
