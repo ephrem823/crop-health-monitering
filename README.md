@@ -167,6 +167,18 @@ The `api/` directory + [vercel.json](vercel.json) let you deploy the web app and
 | Name | Role |
 |------|------|
 | Biniyam Solomon | ML Model & Training |
-| Murad Ali | ML Model & Training |
 | Ephrem Alemayehu | Frontend & Backend API Integration |
+<<<<<<< HEAD
 | Minase Mamacha | Data Collection & Evaluation |
+=======
+| mulat Alameraw | Data Collection & Evaluation |
+|Nahom tewdros  | Backend API Integration |
+
+---
+
+*Built with ❤️ for Ethiopian farmers — ለኢትዮጵያ አርሶ አደሮች በፍቅር የተሰራ — Qonnaan bultootaa Itoophiyaaf jaalalaaan kan hojjetame*
+
+---
+
+> Educational purposes only — Not licensed for commercial use.
+>>>>>>> 45a555688b865fa3b6c26192b2102164d8c052e2
