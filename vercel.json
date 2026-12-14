@@ -1,6 +1,7 @@
 {
-  "buildCommand": "npm install --prefix web && npm run build --prefix web",
+  "buildCommand": "cd web && npm install && npm run build",
   "outputDirectory": "web/dist",
+  "framework": null,
   "functions": {
     "api/*.js": {
       "maxDuration": 30
