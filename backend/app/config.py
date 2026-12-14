@@ -4,7 +4,13 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
 
 IMG_SIZE = (240, 240)
-MODEL_PATH = str(BASE_DIR / "models" / "crop_health_model_fixed.h5")
+
+# Allow deployment environments to override the model path via an env variable.
+# Falls back to the conventional location under backend/models/.
+MODEL_PATH = os.environ.get(
+    "MODEL_PATH",
+    str(BASE_DIR / "models" / "crop_health_model_fixed.h5"),
+)
 
 CLASS_NAMES = [
     "Apple___Apple_scab",

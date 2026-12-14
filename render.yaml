@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: ethiocrop-backend
+    runtime: python
+    region: oregon          # closest free-tier region to East Africa
+    plan: free
+
+    rootDir: backend
+
+    buildCommand: pip install -r requirements.txt
+
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+
+    # Render sets $PORT automatically; the app binds to it above.
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false          # you will paste the value in the Render dashboard
+
+      - key: ALLOWED_ORIGINS
+        sync: false          # paste your Vercel frontend URL, e.g. https://ethiocrop.vercel.app
+
+      - key: DB_DIR
+        value: /data         # writes crop_health.db to the persistent disk above
+
+      - key: PYTHON_VERSION
+        value: "3.11.15"
+
+    # Persist the SQLite database across deploys so history is not lost on restart.
+    disk:
+      name: ethiocrop-data
+      mountPath: /data
+      sizeGB: 1

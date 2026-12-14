@@ -1,27 +1,11 @@
 {
   "name": "crop-health-monitering",
+  "private": true,
   "version": "1.0.0",
-  "description": "AI-powered crop disease detection for Ethiopian farmers. Take a leaf photo and get an instant diagnosis with expert treatment advice in **English**, **Amharic (አማርኛ)**, and **Afaan Oromoo**.",
-  "main": "index.js",
-  "dependencies": {
-    "cors": "^2.8.6",
-    "object-assign": "^4.1.1",
-    "vary": "^1.1.2"
-  },
-  "devDependencies": {},
+  "description": "Monorepo root for EthioCrop. The web app lives in web/ and the backend in backend/.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ephrem823/crop-health-monitering.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/ephrem823/crop-health-monitering/issues"
-  },
-  "homepage": "https://github.com/ephrem823/crop-health-monitering#readme"
+    "web:dev":   "cd web && npm run dev",
+    "web:build": "cd web && npm run build",
+    "web:preview": "cd web && npm run preview"
+  }
 }

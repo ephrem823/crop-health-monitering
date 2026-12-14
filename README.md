@@ -1,4 +1,4 @@
-# 🌿 EthioCrop Health Monitoring System
+# 🌿 EthioCrop — Crop Health Monitoring System
 
 AI-powered crop disease detection for Ethiopian farmers. Take a leaf photo and get an instant diagnosis with expert treatment advice in **English**, **Amharic (አማርኛ)**, and **Afaan Oromoo**.
 
@@ -8,37 +8,49 @@ AI-powered crop disease detection for Ethiopian farmers. Take a leaf photo and g
 
 ```
 crop-health-monitering/
-├── backend/                  # FastAPI server + ML model
+├── backend/                        # FastAPI server + ML model
 │   ├── app/
-│   │   ├── main.py           # API entry point
-│   │   ├── config.py         # Class names & treatment advice
-│   │   ├── predict.py        # Image preprocessing & inference
-│   │   ├── gradcam.py        # Grad-CAM heatmap generation
-│   │   ├── database.py       # SQLite history management
-│   │   └── gemini_service.py # Gemini AI multilingual treatment
+│   │   ├── main.py                 # FastAPI entry point & API routes
+│   │   ├── config.py               # Class names, treatment advice, model path
+│   │   ├── predict.py              # Image preprocessing & inference
+│   │   ├── gradcam.py              # Grad-CAM heatmap generation
+│   │   ├── database.py             # SQLite history (stored at backend/crop_health.db)
+│   │   └── gemini_service.py       # Gemini AI multilingual treatment advice
 │   ├── models/
-│   │   └── crop_health_model_fixed.h5
-│   ├── .env                  # API keys (not committed)
+│   │   └── crop_health_model_fixed.h5   # Trained EfficientNet-B0 (not committed)
+│   ├── .env                        # Local secrets — not committed (see .env.example)
+│   ├── .env.example                # Template for environment variables
 │   └── requirements.txt
-├── web/                      # Responsive React + Vite web app (mobile & desktop)
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── src/
-│       ├── App.tsx           # Client-side routing & API health polling
-│       ├── components/
-│       │   ├── Layout.tsx    # Responsive top navbar (desktop) + bottom tab bar (mobile)
-│       │   └── ResultsDisplay.tsx
-│       ├── pages/
-│       │   ├── HomePage.tsx
-│       │   ├── DiagnosisPage.tsx
-│       │   ├── HistoryPage.tsx
-│       │   └── AboutPage.tsx
-│       ├── services/api.ts   # Backend API calls
-│       ├── styles/global.css # Responsive mobile + desktop styles
-│       └── types/diagnosis.ts
+│
+├── web/                            # Responsive React + Vite frontend
+│   ├── src/
+│   │   ├── App.tsx                 # Client-side routing
+│   │   ├── components/
+│   │   │   ├── Layout.tsx          # Sticky header + mobile bottom tab bar
+│   │   │   └── ResultsDisplay.tsx  # Diagnosis result cards
+│   │   ├── pages/
+│   │   │   ├── HomePage.tsx
+│   │   │   ├── DiagnosisPage.tsx   # Upload / camera + leaf scan
+│   │   │   ├── HistoryPage.tsx     # Scan history, search, CSV/PDF export
+│   │   │   └── AboutPage.tsx
+│   │   ├── services/api.ts         # Backend API client
+│   │   ├── styles/global.css       # Design system & responsive layout
+│   │   └── types/diagnosis.ts      # TypeScript interfaces
+│   ├── .env.example                # Template for VITE_API_BASE
+│   ├── vite.config.ts              # Vite config with /api proxy for dev
+│   └── package.json
+│
+├── api/                            # Vercel serverless functions (Node.js)
+│   ├── health.js
+│   ├── predict.js                  # Calls Gemini Vision — no TensorFlow needed
+│   ├── history.js                  # Returns empty list; history lives in localStorage
+│   └── search.js
+│
 ├── ml_research/
-│   └── notebooks/            # Model training notebooks
-├── start.sh                  # Quick start script (backend + web)
+│   └── notebooks/                  # Model training notebooks
+│
+├── vercel.json                     # Vercel deployment config
+├── start.sh                        # Quick-start: backend + web dev server
 └── README.md
 ```
 
@@ -48,44 +60,47 @@ crop-health-monitering/
 
 | Layer | Technology |
 |-------|-----------|
-| Web App | React 19, TypeScript, Vite (Responsive Mobile & Desktop) |
-| Backend | FastAPI, Python 3.11 |
-| ML Model | TensorFlow 2.16, EfficientNet-B0 |
+| Frontend | React 19, TypeScript, Vite |
+| Backend | FastAPI, Python 3.11, Uvicorn |
+| ML Model | TensorFlow 2.16, Keras 3.3, EfficientNet-B0 |
 | Explainability | Grad-CAM |
-| AI / NLP | Google Gemini Pro |
-| Database | SQLite |
+| AI / NLP | Google Gemini Flash |
+| Database | SQLite (local) / localStorage (Vercel) |
 | Image Processing | OpenCV, Pillow |
+| Deployment | Vercel (frontend + serverless API) or self-hosted |
 
 ---
 
-## Setup & Installation
+## Setup — Local Development
 
 ### Prerequisites
 
 - Python 3.11
 - Node.js 18+
-- Modern browser on desktop or mobile
 
-### 1. Backend
+### 1. Backend (FastAPI)
 
 ```bash
 cd backend
 python3.11 -m venv venv
-source venv/bin/activate
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Create `backend/.env`:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
+Copy the environment template and add your Gemini API key:
+
+```bash
+cp .env.example .env
+# Edit .env and set GEMINI_API_KEY=your_key_here
 ```
 
-Start the backend:
+Place the trained model at `backend/models/crop_health_model_fixed.h5`, then start:
+
 ```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 2. Web App (Mobile & Desktop)
+### 2. Web App
 
 ```bash
 cd web
@@ -93,30 +108,46 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` on desktop, or `http://<YOUR_LOCAL_IP>:5173` from your phone on the same Wi-Fi network.
+Open `http://localhost:5173` on desktop, or `http://<LAN_IP>:5173` from your phone on the same Wi-Fi.
 
-To serve the built web app directly from FastAPI on port `8000`:
+The Vite dev server automatically proxies `/api/*` requests to the FastAPI backend, so no extra configuration is needed during development.
 
-```bash
-cd web
-npm run build:static
-```
-
-Or start both backend and web dev server together:
+### 3. Quick Start (both at once)
 
 ```bash
 ./start.sh
 ```
 
-### 3. Deploy to Vercel (Without TensorFlow / `.h5` Model)
+---
 
-The `api/` directory + [vercel.json](vercel.json) let you deploy the web app and leaf scanning directly to **Vercel** using **Gemini Vision** — no 149 MB `.h5` model or Python/TensorFlow server required:
+## Deployment to Vercel
 
-1. Push this repository to GitHub (or deploy directly with `vercel`).
-2. Import the project in **Vercel** (`.vercelignore` automatically excludes `backend/`, `.venv/`, and `*.h5`).
-3. Add the Environment Variable in Vercel Project Settings:
-   - `GEMINI_API_KEY` = your Google Gemini API key
-4. Deploy — Vercel builds `web/` into `web/dist` and serves `/api/predict`, `/api/health`, `/api/history`, and `/api/search` as lightweight Node.js serverless functions, while scan history persists in browser `localStorage`.
+The `api/` directory and `vercel.json` allow you to deploy without TensorFlow — leaf analysis is handled by Gemini Vision instead.
+
+1. Push this repository to GitHub.
+2. Import the project in [Vercel](https://vercel.com).
+3. Add a **GEMINI_API_KEY** environment variable in Vercel Project Settings.
+4. Deploy — Vercel builds `web/dist` and serves the four serverless API functions.
+
+The `.vercelignore` file already excludes `backend/`, `.venv/`, and all `.h5` model files.
+
+---
+
+## Environment Variables
+
+### Backend (`backend/.env`)
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `GEMINI_API_KEY` | Yes | — | Google Gemini API key |
+| `MODEL_PATH` | No | `backend/models/crop_health_model_fixed.h5` | Absolute path to the trained model |
+| `ALLOWED_ORIGINS` | No | `*` | Comma-separated list of allowed CORS origins |
+
+### Frontend (`web/.env.local`)
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `VITE_API_BASE` | No | `` (empty) | Backend base URL. Leave empty in production (same-origin). Set to `http://localhost:8000` only if you bypass the Vite proxy. |
 
 ---
 
@@ -124,11 +155,12 @@ The `api/` directory + [vercel.json](vercel.json) let you deploy the web app and
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/health` | Check API and model status |
-| POST | `/api/predict` | Upload leaf image, get diagnosis |
-| GET | `/api/history` | Get recent diagnosis history |
-| GET | `/api/search?query=` | Search history |
-| DELETE | `/api/history` | Clear all history |
+| GET | `/api/health` | Backend and model status |
+| POST | `/api/predict` | Upload leaf image, receive diagnosis |
+| GET | `/api/history?limit=50` | Recent diagnosis history |
+| GET | `/api/search?query=` | Search history by crop or condition |
+| DELETE | `/api/history` | Clear all history records |
+| DELETE | `/api/history/{id}` | Delete a single record |
 
 ---
 
@@ -154,11 +186,10 @@ The `api/` directory + [vercel.json](vercel.json) let you deploy the web app and
 
 ## AI Features
 
-- **Model** — EfficientNet-B0 fine-tuned on 50 plant disease classes
-- **Input** — 240×240 pixels
-- **Confidence Threshold** — predictions below 75% are rejected
-- **Grad-CAM** — highlights which leaf regions influenced the prediction
-- **Gemini Pro** — generates expert treatment advice in Amharic, Afaan Oromoo, and English with traditional and organic remedy sections
+- **Model** — EfficientNet-B0 fine-tuned on 50 plant disease classes, 240×240 input
+- **Confidence threshold** — predictions below 75% are returned as low-confidence and flagged for the user
+- **Grad-CAM** — highlights which leaf regions most influenced the prediction
+- **Gemini Flash** — generates expert treatment advice in Amharic, Afaan Oromoo, and English with traditional, organic, and preventive sections
 
 ---
 
@@ -168,17 +199,12 @@ The `api/` directory + [vercel.json](vercel.json) let you deploy the web app and
 |------|------|
 | Biniyam Solomon | ML Model & Training |
 | Ephrem Alemayehu | Frontend & Backend API Integration |
-<<<<<<< HEAD
 | Minase Mamacha | Data Collection & Evaluation |
-=======
-| mulat Alameraw | Data Collection & Evaluation |
-|Nahom tewdros  | Backend API Integration |
+| Mulat Alameraw | Data Collection & Evaluation |
+| Nahom Tewodros | Backend API Integration |
 
 ---
 
 *Built with ❤️ for Ethiopian farmers — ለኢትዮጵያ አርሶ አደሮች በፍቅር የተሰራ — Qonnaan bultootaa Itoophiyaaf jaalalaaan kan hojjetame*
 
----
-
 > Educational purposes only — Not licensed for commercial use.
->>>>>>> 45a555688b865fa3b6c26192b2102164d8c052e2

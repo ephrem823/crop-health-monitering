@@ -3,41 +3,49 @@ Crop Health Monitoring System — FastAPI Backend
 """
 
 import os
-os.environ['TF_USE_LEGACY_KERAS'] = '0'
+
+os.environ["TF_USE_LEGACY_KERAS"] = "0"
+
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import base64
 import tensorflow as tf
 import keras
 import numpy as np
 
-# Workaround: some saved models include a `quantization_config` key in layer
-# configs (e.g. Dense) which newer Keras versions don't accept. Patch
-# `Dense.from_config` to silently drop that key when present so legacy HDF5
-# models can be loaded.
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+
+# ---------------------------------------------------------------------------
+# Keras compatibility patches for legacy HDF5 models
+# ---------------------------------------------------------------------------
+
 def _patch_keras_dense_to_ignore_quantization():
+    """Drop unknown 'quantization_config' key that newer Keras rejects."""
     try:
         from keras.layers import Dense as _KerasDense
+
         _orig = getattr(_KerasDense, "from_config", None)
         if _orig is None:
             return
 
         def _new_from_config(cls, config, custom_objects=None):
-            try:
-                if isinstance(config, dict) and 'quantization_config' in config:
-                    config = dict(config)
-                    config.pop('quantization_config', None)
-            except Exception:
-                pass
-
-            # Try calling the original implementation using a few possible
-            # signatures to remain compatible with different Keras versions.
+            if isinstance(config, dict) and "quantization_config" in config:
+                config = dict(config)
+                config.pop("quantization_config", None)
             try:
                 return _orig(cls, config, custom_objects=custom_objects)
             except TypeError:
                 try:
                     return _orig(cls, config)
                 except TypeError:
-                    if hasattr(_orig, '__func__'):
+                    if hasattr(_orig, "__func__"):
                         try:
                             return _orig.__func__(cls, config, custom_objects=custom_objects)
                         except TypeError:
@@ -46,111 +54,117 @@ def _patch_keras_dense_to_ignore_quantization():
 
         _KerasDense.from_config = classmethod(_new_from_config)
     except Exception:
-        # If patching fails, don't prevent the app from starting; let load_model
-        # emit the original error so the user can see it.
         pass
 
 
 def _patch_keras_functional_config():
-    """Normalize Keras 3.13+ single-tensor input/output_layers for Keras 3.3."""
+    """Normalise single-tensor input/output_layers for Keras 3.3."""
     try:
         from keras.src.models import functional as _k_func
-        _orig_ffc = getattr(_k_func, "functional_from_config", None)
-        if _orig_ffc is None:
+
+        _orig = getattr(_k_func, "functional_from_config", None)
+        if _orig is None:
             return
 
-        def _patched_ffc(cls, config, custom_objects=None):
+        def _patched(cls, config, custom_objects=None):
             if isinstance(config, dict):
                 config = dict(config)
                 for key in ("input_layers", "output_layers"):
                     val = config.get(key)
                     if isinstance(val, list) and len(val) == 3 and isinstance(val[0], str):
                         config[key] = [val]
-            return _orig_ffc(cls, config, custom_objects=custom_objects)
+            return _orig(cls, config, custom_objects=custom_objects)
 
-        _k_func.functional_from_config = _patched_ffc
+        _k_func.functional_from_config = _patched
     except Exception:
         pass
 
 
-# Apply patches eagerly so loading the saved HDF5 model succeeds across Keras 3.3+.
 _patch_keras_dense_to_ignore_quantization()
 _patch_keras_functional_config()
-import base64
-from pathlib import Path
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
-_executor = ThreadPoolExecutor(max_workers=2)
+# ---------------------------------------------------------------------------
+# App configuration
+# ---------------------------------------------------------------------------
 
-# Set determinism for reproducible predictions
 keras.utils.set_random_seed(42)
 
 from app.config import MODEL_PATH
 from app.predict import preprocess_image, run_inference, get_treatment
 from app.gradcam import compute_gradcam, heatmap_to_base64
-from app.database import init_db, save_diagnosis, get_history, search_history, clear_all_history
+from app.database import init_db, save_diagnosis, get_history, search_history, delete_by_id, clear_all_history
 from app.gemini_service import get_enhanced_treatment
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 CONFIDENCE_THRESHOLD = 0.75
 
-app = FastAPI(
-    title="Crop Health Monitoring API",
-    description="AI-powered crop disease detection for Ethiopian farmers.",
-    version="1.0.0",
+_executor = ThreadPoolExecutor(max_workers=2)
+
+# CORS: in production set ALLOWED_ORIGINS to a comma-separated list of your
+# frontend domains, e.g. "https://ethiocrop.vercel.app,https://yoursite.com".
+# Leave unset (or "*") only during local development.
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "*")
+ALLOWED_ORIGINS: list[str] = (
+    ["*"] if _raw_origins.strip() == "*" else [o.strip() for o in _raw_origins.split(",")]
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
+# ---------------------------------------------------------------------------
+# Lifespan (replaces deprecated @app.on_event)
+# ---------------------------------------------------------------------------
 
 class ModelState:
     model = None
 
 
-@app.on_event("startup")
-def load_model():
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Load model and initialise DB on startup; clean up on shutdown."""
     init_db()
     if os.path.exists(MODEL_PATH):
         ModelState.model = keras.models.load_model(MODEL_PATH, compile=False)
         print(f"✅ Model loaded from {MODEL_PATH}")
     else:
-        print(f"⚠️  Model not found at '{MODEL_PATH}'.")
+        print(f"⚠️  Model not found at '{MODEL_PATH}'. Set MODEL_PATH env var or place the .h5 file there.")
+    yield
+    _executor.shutdown(wait=False)
 
+
+# ---------------------------------------------------------------------------
+# FastAPI app
+# ---------------------------------------------------------------------------
+
+app = FastAPI(
+    title="Crop Health Monitoring API",
+    description="AI-powered crop disease detection for Ethiopian farmers.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "running", "model_loaded": ModelState.model is not None}
-
-
-def _low_confidence_response(class_name: str, confidence: float, img_array: np.ndarray):
-    heatmap = compute_gradcam(ModelState.model, img_array, 0)
-    from PIL import Image
-    import io
     return {
-        "class": "Unknown",
-        "confidence": round(confidence, 4),
-        "treatment": (
-            f"⚠️ Low Confidence Detection ({confidence*100:.1f}%)\n\n"
-            f"Detected '{class_name}' but confidence is too low.\n"
-            "Please upload a clear photo of a supported crop leaf."
-        ),
-        "enhanced_treatment": None,
-        "heatmap": None,
+        "status": "running",
+        "model_loaded": ModelState.model is not None,
+        "engine": "tensorflow",
     }
 
 
 @app.post("/api/predict")
 async def predict(request: Request):
     content_type = request.headers.get("content-type", "")
-    file_bytes: bytes
 
     if "application/json" in content_type:
         payload = await request.json()
@@ -176,7 +190,7 @@ async def predict(request: Request):
         raise HTTPException(status_code=503, detail="Model is not loaded.")
 
     if len(file_bytes) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=413, detail="File too large. Maximum size is 10MB.")
+        raise HTTPException(status_code=413, detail="File too large. Maximum size is 10 MB.")
 
     try:
         pil_image, img_array = preprocess_image(file_bytes)
@@ -194,12 +208,14 @@ async def predict(request: Request):
         if confidence < CONFIDENCE_THRESHOLD:
             parts = class_name.split("___") if "___" in class_name else class_name.split("_")
             save_diagnosis(parts[0], "_".join(parts[1:]) or "Unknown", confidence)
-            heatmap_b64 = heatmap_to_base64(pil_image, compute_gradcam(ModelState.model, img_array, class_idx))
+            heatmap_b64 = heatmap_to_base64(
+                pil_image, compute_gradcam(ModelState.model, img_array, class_idx)
+            )
             return {
                 "class": "Unknown",
                 "confidence": round(confidence, 4),
                 "treatment": (
-                    f"⚠️ Low Confidence ({confidence*100:.1f}%)\n\n"
+                    f"⚠️ Low Confidence ({confidence * 100:.1f}%)\n\n"
                     f"Detected '{class_name}' with low confidence.\n"
                     "Please upload a clear photo of a supported crop leaf."
                 ),
@@ -208,12 +224,10 @@ async def predict(request: Request):
             }
 
         treatment = get_treatment(class_name)
-
         parts = class_name.split("___") if "___" in class_name else class_name.split("_")
         crop_name = parts[0]
         disease_name = "_".join(parts[1:]) if len(parts) > 1 else "Unknown"
 
-        # Save to history immediately before async operations
         try:
             saved_id = save_diagnosis(crop_name, disease_name, confidence)
             print(f"✓ Saved diagnosis id={saved_id}: {crop_name} / {disease_name}")
@@ -221,11 +235,19 @@ async def predict(request: Request):
             print(f"✗ save_diagnosis failed: {e}")
 
         loop = asyncio.get_event_loop()
-        heatmap_future = loop.run_in_executor(_executor, lambda: heatmap_to_base64(pil_image, compute_gradcam(ModelState.model, img_array, class_idx)))
-        gemini_future = loop.run_in_executor(_executor, lambda: get_enhanced_treatment(crop_name, disease_name, treatment))
+        heatmap_future = loop.run_in_executor(
+            _executor,
+            lambda: heatmap_to_base64(pil_image, compute_gradcam(ModelState.model, img_array, class_idx)),
+        )
+        gemini_future = loop.run_in_executor(
+            _executor,
+            lambda: get_enhanced_treatment(crop_name, disease_name, treatment),
+        )
 
         try:
-            heatmap_b64, enhanced = await asyncio.gather(heatmap_future, gemini_future, return_exceptions=True)
+            heatmap_b64, enhanced = await asyncio.gather(
+                heatmap_future, gemini_future, return_exceptions=True
+            )
             if isinstance(heatmap_b64, Exception):
                 print(f"Heatmap error: {heatmap_b64}")
                 heatmap_b64 = None
@@ -261,11 +283,23 @@ def search_diagnosis(query: str):
     return {"results": search_history(query)}
 
 
+@app.delete("/api/history/{record_id}")
+def delete_diagnosis(record_id: int):
+    removed = delete_by_id(record_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Record not found.")
+    return {"message": f"Deleted record {record_id}", "deleted": 1}
+
+
 @app.delete("/api/history")
 def delete_all_history():
     deleted = clear_all_history()
     return {"message": f"Deleted {deleted} records", "deleted": deleted}
 
+
+# ---------------------------------------------------------------------------
+# SPA static file serving (used when frontend is built into backend/static/)
+# ---------------------------------------------------------------------------
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 if STATIC_DIR.exists():
