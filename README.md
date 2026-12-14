@@ -1,4 +1,4 @@
-# 🌿 EthioCrop — Crop Health Monitoring System
+# EthioCrop — Crop Health Monitoring System
 
 AI-powered crop disease detection for Ethiopian farmers. Take a leaf photo and get an instant diagnosis with expert treatment advice in **English**, **Amharic (አማርኛ)**, and **Afaan Oromoo**.
 
@@ -67,8 +67,6 @@ crop-health-monitering/
 | AI / NLP | Google Gemini Flash |
 | Database | SQLite (local) / localStorage (Vercel) |
 | Image Processing | OpenCV, Pillow |
-| Deployment | Vercel (frontend + serverless API) or self-hosted |
-
 ---
 
 ## Setup — Local Development
@@ -120,18 +118,6 @@ The Vite dev server automatically proxies `/api/*` requests to the FastAPI backe
 
 ---
 
-## Deployment to Vercel
-
-The `api/` directory and `vercel.json` allow you to deploy without TensorFlow — leaf analysis is handled by Gemini Vision instead.
-
-1. Push this repository to GitHub.
-2. Import the project in [Vercel](https://vercel.com).
-3. Add a **GEMINI_API_KEY** environment variable in Vercel Project Settings.
-4. Deploy — Vercel builds `web/dist` and serves the four serverless API functions.
-
-The `.vercelignore` file already excludes `backend/`, `.venv/`, and all `.h5` model files.
-
----
 
 ## Environment Variables
 
@@ -151,18 +137,7 @@ The `.vercelignore` file already excludes `backend/`, `.venv/`, and all `.h5` mo
 
 ---
 
-## API Reference
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/health` | Backend and model status |
-| POST | `/api/predict` | Upload leaf image, receive diagnosis |
-| GET | `/api/history?limit=50` | Recent diagnosis history |
-| GET | `/api/search?query=` | Search history by crop or condition |
-| DELETE | `/api/history` | Clear all history records |
-| DELETE | `/api/history/{id}` | Delete a single record |
-
----
 
 ## Supported Crops — 50 Disease Classes
 
@@ -199,12 +174,5 @@ The `.vercelignore` file already excludes `backend/`, `.venv/`, and all `.h5` mo
 |------|------|
 | Biniyam Solomon | ML Model & Training |
 | Ephrem Alemayehu | Frontend & Backend API Integration |
-| Minase Mamacha | Data Collection & Evaluation |
 | Mulat Alameraw | Data Collection & Evaluation |
-| Nahom Tewodros | Backend API Integration |
-
----
-
-*Built with ❤️ for Ethiopian farmers — ለኢትዮጵያ አርሶ አደሮች በፍቅር የተሰራ — Qonnaan bultootaa Itoophiyaaf jaalalaaan kan hojjetame*
-
-> Educational purposes only — Not licensed for commercial use.
+| Nahom Tewodros | API Integration |
